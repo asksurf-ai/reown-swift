@@ -70,6 +70,15 @@ final class AppProposeService {
         
         
         let request = RPCRequest(method: protocolMethod.method, params: proposal)
-        try await networkingInteractor.proposeSession(request, topic: pairingTopic)
+        // PATCH (not upstream): hand down the dapp's origin so the networking
+        // layer can mint a Verify attestation. `metadata.url` is the same
+        // string the wallet will compare the attestation against, so deriving
+        // the origin from it — rather than from any separate config — is what
+        // makes the two sides agree by construction.
+        try await networkingInteractor.proposeSession(
+            request,
+            topic: pairingTopic,
+            attestationOrigin: VerifyAttestationRegistrar.origin(from: metadata.url)
+        )
     }
 }

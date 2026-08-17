@@ -159,8 +159,8 @@ public final class RelayClient {
         }
     }
     
-    public func proposeSession(pairingTopic: String, sessionProposal: String, correlationId: RPCID?) async throws {
-        let request = ProposeSession(params: .init(pairingTopic: pairingTopic, sessionProposal: sessionProposal, correlationId: correlationId)).asRPCRequest()
+    public func proposeSession(pairingTopic: String, sessionProposal: String, correlationId: RPCID?, attestation: String? = nil) async throws {
+        let request = ProposeSession(params: .init(pairingTopic: pairingTopic, sessionProposal: sessionProposal, correlationId: correlationId, attestation: attestation)).asRPCRequest()
         let message = try request.asJSONEncodedString()
         try await dispatcher.protectedSend(message, connectUnconditionally: true)
         topicsTracker.addTopics([pairingTopic])

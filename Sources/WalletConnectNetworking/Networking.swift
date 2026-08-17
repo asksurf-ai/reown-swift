@@ -29,6 +29,18 @@ public class Networking {
         return projectId
     }
 
+    /// Non-trapping twin of `projectId`. PATCH (not upstream).
+    ///
+    /// The Verify attestation path needs the project id but must never be the
+    /// reason something crashes: `NetworkingClientFactory` can be driven
+    /// directly (the test suite does) without anyone calling
+    /// `Networking.configure`, and in that world `projectId` traps. An
+    /// attestation is a nice-to-have badge, so it asks with a question mark and
+    /// skips itself when unconfigured.
+    static var projectIdIfConfigured: String? {
+        config?.projectId
+    }
+
     private static var config: Config?
 
     private init() { }

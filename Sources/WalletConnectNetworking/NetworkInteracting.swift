@@ -18,7 +18,11 @@ public protocol NetworkInteracting {
     func handleHistoryRequest(topic: String, request: RPCRequest)
     func trackTopics(_ topics: [String])
     func getSubscribedTopics() -> [String]
-    func proposeSession(_ request: RPCRequest, topic: String) async throws
+    /// `attestationOrigin` is the dapp's web origin (`scheme://host`), used to
+    /// mint a Verify attestation. Nil skips attestation entirely and reproduces
+    /// upstream behaviour. Protocol requirements cannot carry default argument
+    /// values, so every conformer spells it out.
+    func proposeSession(_ request: RPCRequest, topic: String, attestationOrigin: String?) async throws
     func approveSession(pairingTopic: String, sessionTopic: String, sessionProposalResponse: RPCResponse, sessionSettleRequest: RPCRequest, approvedChains: [String], approvedMethods: [String], approvedEvents: [String]) async throws 
 
     func requestSubscription<Request: Codable>(

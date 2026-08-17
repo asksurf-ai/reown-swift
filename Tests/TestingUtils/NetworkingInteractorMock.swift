@@ -6,7 +6,7 @@ import WalletConnectKMS
 import WalletConnectNetworking
 
 public class NetworkingInteractorMock: NetworkInteracting {
-    public func proposeSession(_ request: JSONRPC.RPCRequest, topic: String) async throws {
+    public func proposeSession(_ request: JSONRPC.RPCRequest, topic: String, attestationOrigin: String?) async throws {
         subscriptions.append(topic)
     }
     

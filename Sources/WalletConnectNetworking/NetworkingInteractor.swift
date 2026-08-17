@@ -9,6 +9,11 @@ public class NetworkingInteractor: NetworkInteracting {
     private let rpcHistory: RPCHistory
     private let logger: ConsoleLogging
 
+    /// PATCH (not upstream). Stateless and dependency-free, so it is built here
+    /// rather than threaded through `NetworkingClientFactory` — that keeps the
+    /// factory signature untouched and the rebase surface as small as possible.
+    private let attestationRegistrar = VerifyAttestationRegistrar()
+
     private let serializationQueue = DispatchQueue(label: "com.walletconnect.networking.serialization", qos: .userInitiated)
 
     private let requestPublisherSubject = PassthroughSubject<(topic: String, request: RPCRequest, decryptedPayload: Data, publishedAt: Date, derivedTopic: String?, encryptedMessage: String, attestation: String?), Never>()
@@ -250,11 +255,45 @@ public class NetworkingInteractor: NetworkInteracting {
         }
     }
     
-    public func proposeSession(_ request: RPCRequest, topic: String) async throws {
+    public func proposeSession(_ request: RPCRequest, topic: String, attestationOrigin: String?) async throws {
         let correlationId = request.id
         try rpcHistory.set(request, forTopic: topic, emmitedBy: .local, transportType: .relay)
         let message = try await serialize(topic: topic, encodable: request, envelopeType: .type0)
-        try await relayClient.proposeSession(pairingTopic: topic, sessionProposal: message, correlationId: correlationId)
+
+        // PATCH (not upstream): mint a Verify attestation before publishing.
+        //
+        // The ordering mirrors the JS SDK's `sendProposeSession` — encrypt,
+        // hash, register, publish — and it is not rearrangeable: the id the
+        // wallet cross-checks is the hash of the CIPHERTEXT, so this cannot be
+        // hoisted above `serialize`. It costs one round trip (5s ceiling) on
+        // the connect path, which is why the registrar never retries.
+        let attestation = await attestation(for: message, request: request, origin: attestationOrigin)
+
+        try await relayClient.proposeSession(
+            pairingTopic: topic,
+            sessionProposal: message,
+            correlationId: correlationId,
+            attestation: attestation
+        )
+    }
+
+    /// PATCH (not upstream). Returns nil for every "we can't" case — no origin,
+    /// no configured project id, or the registrar coming back empty — so the
+    /// proposal is published either way and an unattested one behaves exactly
+    /// as it does upstream.
+    private func attestation(for encryptedMessage: String, request: RPCRequest, origin: String?) async -> String? {
+        guard let origin, let projectId = Networking.projectIdIfConfigured else { return nil }
+        // Only `id` is cross-checked by the wallet (`AttestationJWTVerifier`
+        // compares it to sha256 of the encrypted message it received).
+        // `decryptedId` feeds the server's legacy v1 lookup, so an encoder
+        // difference against JS's `JSON.stringify` is harmless here.
+        let decryptedId = (try? request.json()).map(VerifyAttestationRegistrar.hashMessage) ?? ""
+        return await attestationRegistrar.register(
+            id: VerifyAttestationRegistrar.hashMessage(encryptedMessage),
+            decryptedId: decryptedId,
+            projectId: projectId,
+            origin: origin
+        )
     }
     
     public func approveSession(
